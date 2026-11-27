@@ -8,8 +8,13 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-DEFAULT_MODEL = "cognitivecomputations/dolphin-mistral-24b-venice-edition:free"
+DEFAULT_MODEL = "openrouter/free"
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+# This free variant was removed from the provider's free routing pool. Map
+# existing local .env files to the official free-model router automatically.
+LEGACY_DOLPHIN_FREE_MODEL = (
+    "cognitivecomputations/dolphin-mistral-24b-venice-edition:free"
+)
 
 
 class ConfigurationError(RuntimeError):
@@ -55,6 +60,9 @@ def load_settings() -> Settings:
         )
 
     model = os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    if model == LEGACY_DOLPHIN_FREE_MODEL:
+        model = DEFAULT_MODEL
+
     base_url = (
         os.getenv("OPENROUTER_BASE_URL", DEFAULT_BASE_URL).strip()
         or DEFAULT_BASE_URL
