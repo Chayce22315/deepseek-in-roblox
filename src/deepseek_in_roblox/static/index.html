@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>deepseekgotfluffed1 | local companion</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #10131a;
+      color: #edf1f8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 22px; }
+    .app { width: min(860px, 100%); height: min(780px, calc(100vh - 44px)); min-height: 520px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #293141; border-radius: 20px; background: #171c26; box-shadow: 0 24px 80px #0007; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 22px; border-bottom: 1px solid #293141; }
+    .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .avatar { width: 43px; height: 43px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 13px; background: #293b55; font-size: 22px; }
+    h1 { margin: 0; font-size: 16px; letter-spacing: .01em; }
+    .subtitle { margin-top: 4px; color: #9aa7bc; font-size: 12px; }
+    .status { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: #a8b4c7; font-size: 12px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #d69a42; }
+    .status.online .dot { background: #55c58a; }
+    .status.offline .dot { background: #dd6969; }
+    .notice { padding: 10px 22px; color: #b6c2d5; background: #202a39; font-size: 12px; line-height: 1.5; }
+    #messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 22px; scroll-behavior: smooth; }
+    .empty { margin: auto; max-width: 400px; text-align: center; color: #9aa7bc; line-height: 1.65; }
+    .empty strong { display: block; color: #edf1f8; font-size: 18px; margin-bottom: 8px; }
+    .message { max-width: min(76%, 650px); display: flex; flex-direction: column; gap: 6px; }
+    .message.user { align-self: flex-end; }
+    .message.assistant { align-self: flex-start; }
+    .label { color: #91a0b7; font-size: 11px; padding: 0 4px; }
+    .bubble { padding: 12px 15px; border: 1px solid #303a4c; border-radius: 15px; background: #202838; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+    .user .bubble { background: #243c5d; border-color: #365579; }
+    .message-actions { min-height: 22px; display: flex; gap: 8px; padding-left: 4px; }
+    button.copy { border: 0; padding: 3px 0; background: transparent; color: #8faed3; font: inherit; font-size: 11px; cursor: pointer; }
+    button.copy:hover { color: #d6e7ff; }
+    form { display: flex; align-items: flex-end; gap: 10px; padding: 16px 18px 18px; border-top: 1px solid #293141; background: #151a23; }
+    textarea { flex: 1; resize: none; min-height: 48px; max-height: 140px; border: 1px solid #354156; border-radius: 13px; padding: 13px 14px; background: #202838; color: #edf1f8; outline: none; font: inherit; font-size: 14px; line-height: 1.45; }
+    textarea:focus { border-color: #6c9ad1; }
+    textarea:disabled { opacity: .6; }
+    button.send, button.reset { border: 1px solid #426b9b; border-radius: 12px; padding: 12px 17px; background: #315b89; color: white; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+    button.send:disabled { opacity: .45; cursor: not-allowed; }
+    button.reset { background: transparent; border-color: #3a465a; color: #c2ccda; padding: 9px 12px; font-weight: 500; }
+    .footer { display: flex; justify-content: space-between; padding: 0 21px 13px; color: #77869d; font-size: 10px; }
+    @media (max-width: 560px) {
+      body { padding: 0; }
+      .app { height: 100vh; min-height: 0; border: 0; border-radius: 0; }
+      header { padding: 16px; }
+      #messages { padding: 16px; }
+      .message { max-width: 90%; }
+      form { padding: 12px; }
+      .notice { padding: 9px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="brand">
+        <div class="avatar" aria-hidden="true">🤖</div>
+        <div>
+          <h1>deepseekgotfluffed1</h1>
+          <div class="subtitle">local companion chat · phase 2</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div id="status" class="status"><span class="dot"></span><span>connecting</span></div>
+        <button id="reset" class="reset" type="button">reset</button>
+      </div>
+    </header>
+
+    <div class="notice">
+      this page talks to the ai on this pc only. roblox chat is not intercepted or automated.
+      copy a reply and send it through roblox's normal chat if permitted.
+    </div>
+
+    <section id="messages" aria-live="polite" aria-label="conversation">
+      <div class="empty" id="empty">
+        <strong>the noob has a microphone.</strong>
+        send a message to start the conversation.
+      </div>
+    </section>
+
+    <form id="composer">
+      <textarea id="input" rows="1" maxlength="2000" placeholder="message deepseekgotfluffed1..." autocomplete="off"></textarea>
+      <button id="send" class="send" type="submit">send</button>
+    </form>
+    <div class="footer">
+      <span>served from 127.0.0.1 · messages stay in this session</span>
+      <span>enter to send · shift+enter for newline</span>
+    </div>
+  </main>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const messagesEl = document.getElementById("messages");
+    const emptyEl = document.getElementById("empty");
+    const form = document.getElementById("composer");
+    const input = document.getElementById("input");
+    const sendButton = document.getElementById("send");
+    const resetButton = document.getElementById("reset");
+
+    let socket = null;
+    let connected = false;
+    let busy = false;
+    let currentAssistant = null;
+
+    function setStatus(label, state) {
+      statusEl.className = "status " + state;
+      statusEl.lastElementChild.textContent = label;
+    }
+
+    function connect() {
+      const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(scheme + "//" + location.host + "/ws");
+
+      socket.addEventListener("open", () => {
+        connected = true;
+        setStatus("connected", "online");
+        updateControls();
+      });
+
+      socket.addEventListener("message", (event) => {
+        let packet;
+        try { packet = JSON.parse(event.data); }
+        catch { return; }
+
+        if (packet.type === "start") {
+          currentAssistant = addMessage("assistant", "");
+          currentAssistant.bubble.textContent = "thinking...";
+          return;
+        }
+
+        if (packet.type === "token") {
+          if (!currentAssistant) {
+            currentAssistant = addMessage("assistant", "");
+            currentAssistant.bubble.textContent = "";
+          } else if (currentAssistant.bubble.textContent === "thinking...") {
+            currentAssistant.bubble.textContent = "";
+          }
+          currentAssistant.bubble.textContent += packet.text || "";
+          scrollToBottom();
+          return;
+        }
+
+        if (packet.type === "done") {
+          if (currentAssistant) addCopyButton(currentAssistant);
+          currentAssistant = null;
+          busy = false;
+          updateControls();
+          return;
+        }
+
+        if (packet.type === "reset") {
+          messagesEl.replaceChildren();
+          emptyEl.style.display = "block";
+          messagesEl.appendChild(emptyEl);
+          currentAssistant = null;
+          busy = false;
+          updateControls();
+          return;
+        }
+
+        if (packet.type === "error") {
+          if (currentAssistant) {
+            currentAssistant.bubble.textContent =
+              "request error: " + (packet.message || "unknown error");
+            currentAssistant = null;
+          } else {
+            addMessage("system", packet.message || "unknown error");
+          }
+          busy = false;
+          updateControls();
+        }
+      });
+
+      socket.addEventListener("close", () => {
+        connected = false;
+        setStatus("disconnected · retrying", "offline");
+        updateControls();
+        setTimeout(connect, 1800);
+      });
+
+      socket.addEventListener("error", () => {
+        setStatus("connection error", "offline");
+      });
+    }
+
+    function updateControls() {
+      sendButton.disabled = !connected || busy;
+      input.disabled = !connected || busy;
+      resetButton.disabled = !connected || busy;
+      sendButton.textContent = busy ? "thinking" : "send";
+    }
+
+    function scrollToBottom() {
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function addMessage(role, text) {
+      if (emptyEl.isConnected) emptyEl.remove();
+
+      const wrapper = document.createElement("article");
+      wrapper.className = "message " + role;
+      const label = document.createElement("div");
+      label.className = "label";
+      label.textContent = role === "user" ? "you" :
+        role === "assistant" ? "deepseekgotfluffed1" : "bridge";
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      bubble.textContent = text;
+      wrapper.append(label, bubble);
+      messagesEl.appendChild(wrapper);
+      scrollToBottom();
+      return { wrapper, bubble, role };
+    }
+
+    function addCopyButton(message) {
+      if (message.role !== "assistant") return;
+      const actions = document.createElement("div");
+      actions.className = "message-actions";
+      const button = document.createElement("button");
+      button.className = "copy";
+      button.type = "button";
+      button.textContent = "copy reply";
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(message.bubble.textContent);
+          button.textContent = "copied";
+          setTimeout(() => { button.textContent = "copy reply"; }, 1200);
+        } catch {
+          button.textContent = "clipboard unavailable";
+        }
+      });
+      actions.appendChild(button);
+      message.wrapper.appendChild(actions);
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text || !connected || busy) return;
+
+      addMessage("user", text);
+      socket.send(JSON.stringify({ type: "message", text }));
+      input.value = "";
+      input.style.height = "auto";
+      busy = true;
+      updateControls();
+    });
+
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    input.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 140) + "px";
+    });
+
+    resetButton.addEventListener("click", () => {
+      if (connected && !busy) {
+        socket.send(JSON.stringify({ type: "reset" }));
+      }
+    });
+
+    connect();
+    updateControls();
+  </script>
+</body>
+</html>
