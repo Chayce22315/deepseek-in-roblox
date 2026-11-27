@@ -16,7 +16,7 @@ from .config import ConfigurationError, load_settings
 def main() -> None:
     """Start a terminal chat session."""
     print("deepseekgotfluffed1 / phase 1")
-    print("connecting the character prompt to openrouter...")
+    print("connecting to openrouter...")
 
     try:
         settings = load_settings()
@@ -26,7 +26,7 @@ def main() -> None:
 
     brain = ChatBrain(settings)
     print(f"model: {settings.model}")
-    print("ready. conversation history lasts for this session only.")
+    print("ready. replies stream as the model generates them.")
     print("commands: /reset, /help, /exit")
 
     while True:
@@ -53,17 +53,33 @@ def main() -> None:
             print("conversation reset.")
             continue
 
+        stream_state = {"started": False}
+
+        def show_token(token: str) -> None:
+            if not stream_state["started"]:
+                print("\ndeepseekgotfluffed1 > ", end="", flush=True)
+                stream_state["started"] = True
+            print(token, end="", flush=True)
+
         try:
-            answer = brain.reply(user_message)
+            answer = brain.reply(user_message, on_token=show_token)
         except AuthenticationError:
+            if stream_state["started"]:
+                print()
             print("openrouter rejected the api key. check OPENROUTER_API_KEY in .env.")
         except RateLimitError as error:
+            if stream_state["started"]:
+                print()
             print("openrouter rate limit or free-model quota reached.")
             print(f"details: {error}")
         except APIConnectionError as error:
+            if stream_state["started"]:
+                print()
             print("could not reach openrouter. check your internet connection.")
             print(f"details: {error}")
         except APIStatusError as error:
+            if stream_state["started"]:
+                print()
             print(f"openrouter returned http {error.status_code}.")
             # The response body distinguishes unknown models, missing providers,
             # account restrictions, and other API-side failures.
@@ -75,9 +91,15 @@ def main() -> None:
             if request_id:
                 print(f"request id: {request_id}")
         except Exception as error:
+            if stream_state["started"]:
+                print()
             print(f"request failed ({type(error).__name__}): {error}")
         else:
-            print(f"\ndeepseekgotfluffed1 > {answer}")
+            if not stream_state["started"]:
+                # Defensive fallback; a successful non-empty reply should stream.
+                print(f"\ndeepseekgotfluffed1 > {answer}")
+            else:
+                print()
 
 
 if __name__ == "__main__":
