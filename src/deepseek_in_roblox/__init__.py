@@ -1,2 +1,8 @@
+"""deepseek in roblox project package."""
+
+
 def main() -> None:
-    print("Hello from deepseek-in-roblox!")
+    """Run the interactive terminal chat."""
+    from .cli import main as run_cli
+
+    run_cli()
