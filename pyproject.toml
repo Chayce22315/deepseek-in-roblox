@@ -1,0 +1,23 @@
+[project]
+name = "deepseek-in-roblox"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Chayce22315", email = "chayceray@outlook.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.165.0",
+    "openai>=3.60.0",
+    "python-dotenv>=1.2.4",
+    "uvicorn>=0.54.0",
+    "websockets>=17.4",
+]
+
+[project.scripts]
+deepseek-in-roblox = "deepseek_in_roblox:main"
+
+[build-system]
+requires = ["uv_build>=0.12.9,<0.13.0"]
+build-backend = "uv_build"
