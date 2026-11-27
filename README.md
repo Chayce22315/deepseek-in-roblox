@@ -14,7 +14,7 @@ this phase does **not** read roblox chat, send roblox chat, or control the avata
 - python 3.14+
 - [uv](https://docs.astral.sh/uv/)
 - an openrouter api key
-- access to the configured model (free model availability and limits can change)
+- availability of free model providers (free capacity and rate limits can change)
 
 ## setup
 
@@ -32,11 +32,13 @@ this phase does **not** read roblox chat, send roblox chat, or control the avata
    notepad .env
    ```
 
-4. put your openrouter key in `.env`. the default model is:
+4. put your openrouter key in `.env`. the default model is `openrouter/free`, OpenRouter's free-model router. it chooses an available free text model for each request, so the underlying model may vary between replies. the character prompt remains the same.
 
    ```text
-   cognitivecomputations/dolphin-mistral-24b-venice-edition:free
+   openrouter/free
    ```
+
+   the previous Dolphin `:free` model id is automatically migrated to `openrouter/free` when loaded from an existing local `.env`.
 
 5. start the chat:
 
@@ -64,9 +66,11 @@ conversation history currently lives only in memory and is cleared when the app 
 | variable | purpose |
 | --- | --- |
 | `OPENROUTER_API_KEY` | your private openrouter key |
-| `OPENROUTER_MODEL` | model identifier; defaults to the dolphin free model above |
+| `OPENROUTER_MODEL` | model identifier; defaults to `openrouter/free` |
 | `OPENROUTER_BASE_URL` | api base url; defaults to `https://openrouter.ai/api/v1` |
 | `SYSTEM_PROMPT_PATH` | prompt file; defaults to `prompts/system.txt` |
+
+`openrouter/free` is a zero-priced router, but free capacity is rate-limited and can vary. this project does not intentionally fall back to a paid model. check the selected model and pricing in OpenRouter if you change the model setting.
 
 never commit `.env`, api keys, passwords, or account tokens. `.env` is ignored by git; `.env.example` contains placeholders only.
 
