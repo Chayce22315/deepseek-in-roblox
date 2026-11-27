@@ -57,15 +57,23 @@ def main() -> None:
             answer = brain.reply(user_message)
         except AuthenticationError:
             print("openrouter rejected the api key. check OPENROUTER_API_KEY in .env.")
-        except RateLimitError:
-            print("openrouter rate limit or free-model quota reached. try again later.")
-        except APIConnectionError:
+        except RateLimitError as error:
+            print("openrouter rate limit or free-model quota reached.")
+            print(f"details: {error}")
+        except APIConnectionError as error:
             print("could not reach openrouter. check your internet connection.")
+            print(f"details: {error}")
         except APIStatusError as error:
-            print(
-                f"openrouter returned http {error.status_code}. "
-                "check model availability and your openrouter account limits."
-            )
+            print(f"openrouter returned http {error.status_code}.")
+            # The response body distinguishes unknown models, missing providers,
+            # account restrictions, and other API-side failures.
+            if error.body is not None:
+                print(f"details: {error.body}")
+            else:
+                print(f"details: {error}")
+            request_id = error.response.headers.get("x-request-id")
+            if request_id:
+                print(f"request id: {request_id}")
         except Exception as error:
             print(f"request failed ({type(error).__name__}): {error}")
         else:
