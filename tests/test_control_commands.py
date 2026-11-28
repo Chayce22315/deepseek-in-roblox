@@ -14,7 +14,7 @@ class CommandParserTests(unittest.TestCase):
         return parse_user_command(TargetChatMessage(username=username, text=text))
 
     def test_emphatic_stop_phrases(self) -> None:
-        for text in ("STOP", "STOP THAT", "I SAID STOP", "stop moving", "please stop"):
+        for text in ("STOP", "STOP THAT", "I SAID STOP", "SAID STOP", "stop moving", "please stop"):
             with self.subTest(text=text):
                 command = self.parse(text)
                 self.assertIsNotNone(command)

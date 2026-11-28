@@ -30,7 +30,7 @@ def parse_user_command(message: TargetChatMessage) -> UserCommand | None:
     username = message.username.strip()
     # Ignore visible Roblox role tags such as "[Member] " before checking
     # the username prefix.
-    normalized_user = re.sub(r"^\\[[^\\]]+\\]\\s*", "", username)
+    normalized_user = re.sub(r"^\[[^\]]+\]\s*", "", username)
     normalized_user = normalized_user.lstrip("@").casefold()
     if not any(normalized_user.startswith(prefix) for prefix in TARGET_USER_PREFIXES):
         return None
@@ -45,12 +45,12 @@ def parse_user_command(message: TargetChatMessage) -> UserCommand | None:
     # Stops accept natural emphatic forms such as "STOP THAT" and
     # "I SAID STOP", not just the single word "stop".
     stop_text = re.sub(
-        r"^(?:(?:i said|i mean|please|bro|bruh|hey|deepseek(?:gotfluffed1)?)\\s+)+",
+        r"^(?:(?:i said|said|i mean|please|bro|bruh|hey|deepseek(?:gotfluffed1)?)\s+)+",
         "",
         text,
     )
     if re.match(
-        r"^(?:stop|freeze|halt|hold(?: it)?|stay(?: there)?|wait|don't move|do not move)\\b",
+        r"^(?:stop|freeze|halt|hold(?: it)?|stay(?: there)?|wait|don't move|do not move)\b",
         stop_text,
     ):
         return UserCommand(
