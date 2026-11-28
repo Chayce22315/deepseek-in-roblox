@@ -9,7 +9,7 @@ from collections import deque
 from openai import APIStatusError
 
 from .config import ConfigurationError, load_settings
-from .control_commands import parse_user_command
+from .control_commands import select_user_command
 from .controller.input import ControllerError, RobloxController
 from .controller.windows import RobloxWindowError
 from .vision.capture import RobloxScreenCapture
@@ -41,6 +41,7 @@ class RobloxPlayerAgent:
         self._seen_order: deque[tuple[str, str]] = deque()
         self._events: deque[str] = deque(maxlen=6)
         self._active_user_instruction: str | None = None
+        self._user_stopped = False
 
     @staticmethod
     def _key(message: TargetChatMessage) -> tuple[str, str]:
@@ -206,39 +207,48 @@ class RobloxPlayerAgent:
                 # Commands from allow-listed player accounts override autonomous
                 # exploration. Simple controls are mapped locally; follow/free-form
                 # gameplay goals stay active in the planner context.
-                user_command = None
-                for message in new_messages:
-                    parsed = parse_user_command(message)
-                    if parsed is not None:
-                        user_command = parsed
-
+                user_command = select_user_command(new_messages)
                 action = decision.action
+
                 if user_command is not None:
                     print(
                         f"user command from {user_command.username}: "
                         f"{user_command.text}"
                     )
                     if user_command.kind == "stop":
+                        self._user_stopped = True
                         self._controller.emergency_stop()
                         self._active_user_instruction = (
-                            "STOP. Remain stationary and wait for a newer gameplay command."
-                        )
-                    elif user_command.persistent:
-                        self._active_user_instruction = (
-                            f"{user_command.text} (from {user_command.username}); "
-                            "treat this as the highest-priority gameplay goal until "
-                            "a newer command replaces it"
+                            "STOP. Remain stationary. Do not move, rotate, jump, "
+                            "interact, or explore until a newer gameplay command arrives."
                         )
                     else:
-                        self._active_user_instruction = None
+                        self._user_stopped = False
+                        if user_command.persistent:
+                            self._active_user_instruction = (
+                                f"{user_command.text} (from {user_command.username}); "
+                                "treat this as the highest-priority gameplay goal until "
+                                "a newer command replaces it"
+                            )
+                        else:
+                            self._active_user_instruction = None
 
                     if user_command.action is not None:
                         action = user_command.action
 
-                try:
-                    self._handle_reply(decision, new_messages)
-                except (RobloxWindowError, ControllerError) as error:
-                    print(f"chat reply was not sent: {error}")
+                # A stop is sticky: ignore every model-selected action until
+                # a newer recognized command explicitly resumes gameplay.
+                if self._user_stopped:
+                    action = PlannedAction(kind="wait", seconds=1.0)
+
+                if self._user_stopped:
+                    if decision.say is not None:
+                        print("chat reply skipped because the player requested stop.")
+                else:
+                    try:
+                        self._handle_reply(decision, new_messages)
+                    except (RobloxWindowError, ControllerError) as error:
+                        print(f"chat reply was not sent: {error}")
 
                 try:
                     # An approval prompt temporarily focuses the terminal.

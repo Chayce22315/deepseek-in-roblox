@@ -28,7 +28,10 @@ def parse_user_command(message: TargetChatMessage) -> UserCommand | None:
     interpretation once the screenshot has been read.
     """
     username = message.username.strip()
-    normalized_user = username.lstrip("@").casefold()
+    # Ignore visible Roblox role tags such as "[Member] " before checking
+    # the username prefix.
+    normalized_user = re.sub(r"^\\[[^\\]]+\\]\\s*", "", username)
+    normalized_user = normalized_user.lstrip("@").casefold()
     if not any(normalized_user.startswith(prefix) for prefix in TARGET_USER_PREFIXES):
         return None
 
@@ -39,7 +42,17 @@ def parse_user_command(message: TargetChatMessage) -> UserCommand | None:
     if not text:
         return None
 
-    if re.fullmatch(r"(?:stop|freeze|hold|stay|stay there|don't move|do not move|wait)", text):
+    # Stops accept natural emphatic forms such as "STOP THAT" and
+    # "I SAID STOP", not just the single word "stop".
+    stop_text = re.sub(
+        r"^(?:(?:i said|i mean|please|bro|bruh|hey|deepseek(?:gotfluffed1)?)\\s+)+",
+        "",
+        text,
+    )
+    if re.match(
+        r"^(?:stop|freeze|halt|hold(?: it)?|stay(?: there)?|wait|don't move|do not move)\\b",
+        stop_text,
+    ):
         return UserCommand(
             username=username,
             text=message.text,
@@ -133,3 +146,17 @@ def parse_user_command(message: TargetChatMessage) -> UserCommand | None:
         )
 
     return None
+
+
+
+def select_user_command(messages: list[TargetChatMessage]) -> UserCommand | None:
+    """Choose the newest recognized command, with stop always taking priority."""
+    commands = [
+        command
+        for message in messages
+        if (command := parse_user_command(message)) is not None
+    ]
+    stop_commands = [command for command in commands if command.kind == "stop"]
+    if stop_commands:
+        return stop_commands[-1]
+    return commands[-1] if commands else None
