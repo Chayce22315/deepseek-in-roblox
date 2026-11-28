@@ -22,6 +22,7 @@ deepseek-in-roblox = "deepseek_in_roblox:main"
 deepseek-roblox-bridge = "deepseek_in_roblox.server:main"
 deepseek-roblox-control = "deepseek_in_roblox.controller.cli:main"
 deepseek-roblox-observe = "deepseek_in_roblox.vision.cli:main"
+deepseek-roblox-play = "deepseek_in_roblox.player:main"
 
 [build-system]
 requires = ["uv_build>=0.12.9,<0.13.0"]
