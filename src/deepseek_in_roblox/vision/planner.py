@@ -247,16 +247,16 @@ class GamePlanner:
 
         event_text = "\n".join(recent_events or []) or "(none)"
         command_text = (
-            f"ACTIVE PRIORITY COMMAND FROM TRUSTED PLAYER: {priority_command}\\n"
-            "Carry this out before optional exploration, using only the allowed controls.\\n\\n"
+            f"ACTIVE PRIORITY COMMAND FROM TRUSTED PLAYER: {priority_command}\n"
+            "Carry this out before optional exploration, using only the allowed controls.\n\n"
             if priority_command
             else ""
         )
         user_text = (
-            f"Current gameplay goal: {goal}\\n\\n"
+            f"Current gameplay goal: {goal}\n\n"
             f"{command_text}"
-            "Recent action history (factual summaries only):\\n"
-            f"{event_text}\\n\\n"
+            "Recent action history (factual summaries only):\n"
+            f"{event_text}\n\n"
             "Inspect the current screenshot and return the single next action "
             "using the required JSON format."
         )

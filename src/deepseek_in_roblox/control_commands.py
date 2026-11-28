@@ -34,7 +34,7 @@ def parse_user_command(message: TargetChatMessage) -> UserCommand | None:
 
     text = " ".join(message.text.casefold().split())
     text = text.strip(" .,!?:;")
-    text = re.sub(r"^(?:hey\s+)?(?:deepseekgotfluffed1|deepseek)[,: ]+ ", "", text)
+    text = re.sub(r"^(?:(?:hey\s+)?(?:deepseekgotfluffed1|deepseek)[,:]?\s+)", "", text)
     text = re.sub(r"^(?:please|bro|bruh)\s+", "", text)
     if not text:
         return None
