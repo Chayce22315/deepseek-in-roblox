@@ -99,6 +99,19 @@ the model never gets arbitrary keyboard access, shell access, or a way to execut
 
 **privacy:** screenshots of the game window are sent to OpenRouter and the model provider selected for each request. use automated screenshot polling only when you are comfortable sharing the visible game screen with that service.
 
+### chat commands
+
+while the agent is running, send commands in the visible Roblox chat from a username beginning with `myrival` or `iamtimmyinaalt`. direct commands are handled locally after chat recognition:
+
+- `follow me` or `come here`: keep following the visible sender avatar
+- `stop`, `freeze`, or `wait`: stop and remain still until another command
+- `forward`, `back`, `left`, `right`: short movement burst
+- `forward 0.7s`: movement duration, capped at 0.8 seconds
+- `jump`, `interact`, `look left`, `look right`, `zoom`, `equip 1`: direct controls
+- gameplay instructions such as `go to the purple mat`: passed to the visual planner as a priority goal
+
+the default pause between decisions is 1.5 seconds (minimum 1 second). openrouter free-model response time and availability still affect reaction time; the shorter pause does not make a slow provider respond faster.
+
 ## requirements
 
 - windows 11

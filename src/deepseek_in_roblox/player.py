@@ -173,14 +173,8 @@ class RobloxPlayerAgent:
                     decision = self._planner.plan(
                         screenshot,
                         goal=self._goal,
-                        recent_events=[
-                            *self._events,
-                            *(
-                                [f"PRIORITY USER GAMEPLAY COMMAND: {self._active_user_instruction}"]
-                                if self._active_user_instruction
-                                else []
-                            ),
-                        ],
+                        recent_events=list(self._events),
+                        priority_command=self._active_user_instruction,
                     )
                 except (RobloxWindowError, ControllerError) as error:
                     print(f"roblox window issue: {error}")
@@ -226,7 +220,9 @@ class RobloxPlayerAgent:
                     )
                     if user_command.kind == "stop":
                         self._controller.emergency_stop()
-                        self._active_user_instruction = None
+                        self._active_user_instruction = (
+                            "STOP. Remain stationary and wait for a newer gameplay command."
+                        )
                     elif user_command.persistent:
                         self._active_user_instruction = (
                             f"{user_command.text} (from {user_command.username}); "

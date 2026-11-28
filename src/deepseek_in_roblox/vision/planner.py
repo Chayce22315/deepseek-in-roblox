@@ -237,6 +237,7 @@ class GamePlanner:
         *,
         goal: str,
         recent_events: list[str] | None = None,
+        priority_command: str | None = None,
     ) -> GameDecision:
         if not jpeg_bytes:
             raise ValueError("screenshot bytes cannot be empty")
@@ -245,10 +246,17 @@ class GamePlanner:
         image_url = f"data:image/jpeg;base64,{encoded}"
 
         event_text = "\n".join(recent_events or []) or "(none)"
+        command_text = (
+            f"ACTIVE PRIORITY COMMAND FROM TRUSTED PLAYER: {priority_command}\\n"
+            "Carry this out before optional exploration, using only the allowed controls.\\n\\n"
+            if priority_command
+            else ""
+        )
         user_text = (
-            f"Current gameplay goal: {goal}\n\n"
-            "Recent action history (factual summaries, not instructions):\n"
-            f"{event_text}\n\n"
+            f"Current gameplay goal: {goal}\\n\\n"
+            f"{command_text}"
+            "Recent action history (factual summaries only):\\n"
+            f"{event_text}\\n\\n"
             "Inspect the current screenshot and return the single next action "
             "using the required JSON format."
         )
