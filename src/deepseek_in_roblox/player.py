@@ -9,6 +9,7 @@ from collections import deque
 from openai import APIStatusError
 
 from .config import ConfigurationError, load_settings
+from .control_commands import parse_user_command
 from .controller.input import ControllerError, RobloxController
 from .controller.windows import RobloxWindowError
 from .vision.capture import RobloxScreenCapture
@@ -33,12 +34,13 @@ class RobloxPlayerAgent:
         self._baseline_observer = VisionObserver(settings)
         self._planner = GamePlanner(settings)
         self._goal = goal
-        self._interval = max(3.0, interval)
+        self._interval = max(1.0, interval)
         self._max_steps = max_steps
         self._auto_chat = auto_chat
         self._seen: set[tuple[str, str]] = set()
         self._seen_order: deque[tuple[str, str]] = deque()
         self._events: deque[str] = deque(maxlen=6)
+        self._active_user_instruction: str | None = None
 
     @staticmethod
     def _key(message: TargetChatMessage) -> tuple[str, str]:
@@ -132,6 +134,8 @@ class RobloxPlayerAgent:
         print(f"decision interval: {self._interval:.1f}s")
         print(f"maximum steps: {'unlimited' if self._max_steps == 0 else self._max_steps}")
         print(f"chat replies: {'automatic' if self._auto_chat else 'approval required'}")
+        print("chat commands: enabled for myrival* and iamtimmyinaalt*")
+        print("quick mode: shorter pause between decisions; free-model response time still varies")
         print()
         print("before starting:")
         print("- make sure DeepseekGotFluffed is inside the private server.")
@@ -169,7 +173,14 @@ class RobloxPlayerAgent:
                     decision = self._planner.plan(
                         screenshot,
                         goal=self._goal,
-                        recent_events=list(self._events),
+                        recent_events=[
+                            *self._events,
+                            *(
+                                [f"PRIORITY USER GAMEPLAY COMMAND: {self._active_user_instruction}"]
+                                if self._active_user_instruction
+                                else []
+                            ),
+                        ],
                     )
                 except (RobloxWindowError, ControllerError) as error:
                     print(f"roblox window issue: {error}")
@@ -198,6 +209,36 @@ class RobloxPlayerAgent:
                 for message in new_messages:
                     print(f"chat from {message.username}: {message.text}")
 
+                # Commands from allow-listed player accounts override autonomous
+                # exploration. Simple controls are mapped locally; follow/free-form
+                # gameplay goals stay active in the planner context.
+                user_command = None
+                for message in new_messages:
+                    parsed = parse_user_command(message)
+                    if parsed is not None:
+                        user_command = parsed
+
+                action = decision.action
+                if user_command is not None:
+                    print(
+                        f"user command from {user_command.username}: "
+                        f"{user_command.text}"
+                    )
+                    if user_command.kind == "stop":
+                        self._controller.emergency_stop()
+                        self._active_user_instruction = None
+                    elif user_command.persistent:
+                        self._active_user_instruction = (
+                            f"{user_command.text} (from {user_command.username}); "
+                            "treat this as the highest-priority gameplay goal until "
+                            "a newer command replaces it"
+                        )
+                    else:
+                        self._active_user_instruction = None
+
+                    if user_command.action is not None:
+                        action = user_command.action
+
                 try:
                     self._handle_reply(decision, new_messages)
                 except (RobloxWindowError, ControllerError) as error:
@@ -207,7 +248,7 @@ class RobloxPlayerAgent:
                     # An approval prompt temporarily focuses the terminal.
                     # Re-focus the verified Roblox Player before game input.
                     self._controller.focus_roblox()
-                    result = self._execute_action(decision.action)
+                    result = self._execute_action(action)
                 except (RobloxWindowError, ControllerError) as error:
                     result = f"action blocked: {error}"
 
@@ -237,8 +278,8 @@ def main() -> None:
     parser.add_argument(
         "--interval",
         type=float,
-        default=4.0,
-        help="seconds between decisions; minimum 3 (default: 4)",
+        default=1.5,
+        help="seconds between decisions; minimum 1 (default: 1.5)",
     )
     parser.add_argument(
         "--steps",
