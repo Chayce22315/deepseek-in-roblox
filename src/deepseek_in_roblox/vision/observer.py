@@ -40,6 +40,32 @@ General rules:
 """
 
 
+def _text_from_content(content: Any) -> str:
+    """Normalize text returned as either a string or content-part list."""
+    if isinstance(content, str):
+        return content
+
+    if isinstance(content, list):
+        pieces: list[str] = []
+        for part in content:
+            if isinstance(part, dict):
+                value = part.get("text")
+            else:
+                value = getattr(part, "text", None)
+            if isinstance(value, str):
+                pieces.append(value)
+        return "".join(pieces)
+
+    return ""
+
+
+def _usage_value(usage: Any, name: str) -> Any:
+    """Read usage metadata from either a typed object or dictionary."""
+    if isinstance(usage, dict):
+        return usage.get(name)
+    return getattr(usage, name, None)
+
+
 @dataclass(frozen=True)
 class TargetChatMessage:
     username: str
@@ -74,7 +100,7 @@ class VisionObserver:
         self._client = OpenAI(
             base_url=settings.base_url,
             api_key=settings.api_key,
-            timeout=120.0,
+            timeout=180.0,
             max_retries=2,
         )
         self._model = settings.model
@@ -87,46 +113,139 @@ class VisionObserver:
         encoded = base64.b64encode(jpeg_bytes).decode("ascii")
         image_url = f"data:image/jpeg;base64,{encoded}"
 
-        response = self._client.chat.completions.create(
-            model=self._model,
-            messages=[
-                {"role": "system", "content": _OBSERVER_INSTRUCTIONS},
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": (
-                                "Inspect this current Roblox screenshot. "
-                                "Identify the scene and any visible chat from "
-                                "the two allowed usernames."
-                            ),
-                        },
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": image_url},
-                        },
-                    ],
+        answer_parts: list[str] = []
+        served_model = self._model
+        served_provider = "not reported"
+        finish_reason = "not reported"
+        usage: Any = None
+        request_id = "not reported"
+
+        try:
+            stream = self._client.chat.completions.create(
+                model=self._model,
+                messages=[
+                    {"role": "system", "content": _OBSERVER_INSTRUCTIONS},
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": (
+                                    "Inspect this current Roblox screenshot. "
+                                    "Identify the scene and any visible chat from "
+                                    "the two allowed usernames."
+                                ),
+                            },
+                            {
+                                "type": "image_url",
+                                "image_url": {"url": image_url},
+                            },
+                        ],
+                    },
+                ],
+                temperature=0.1,
+                # Vision results need a little more room than a short chat reply.
+                max_tokens=1800,
+                # Some free vision-capable models also enable reasoning. Ask for
+                # lightweight reasoning and keep it out of the visible response.
+                extra_body={
+                    "reasoning": {
+                        "effort": "low",
+                        "exclude": True,
+                    }
                 },
-            ],
-            temperature=0.1,
-            max_tokens=900,
-            response_format={"type": "json_object"},
-        )
+                response_format={"type": "json_object"},
+                stream=True,
+                stream_options={"include_usage": True},
+            )
 
-        if not response.choices:
-            raise RuntimeError("OpenRouter returned no vision response.")
+            for chunk in stream:
+                chunk_model = getattr(chunk, "model", None)
+                if isinstance(chunk_model, str) and chunk_model:
+                    served_model = chunk_model
 
-        content = response.choices[0].message.content
-        if not isinstance(content, str) or not content.strip():
-            raise RuntimeError("the selected vision model returned an empty response")
+                chunk_provider = getattr(chunk, "provider", None)
+                if isinstance(chunk_provider, str) and chunk_provider:
+                    served_provider = chunk_provider
+
+                chunk_id = getattr(chunk, "id", None)
+                if isinstance(chunk_id, str) and chunk_id:
+                    request_id = chunk_id
+
+                if getattr(chunk, "usage", None) is not None:
+                    usage = chunk.usage
+
+                if not chunk.choices:
+                    continue
+
+                choice = chunk.choices[0]
+                if choice.finish_reason:
+                    finish_reason = choice.finish_reason
+
+                fragment = _text_from_content(
+                    getattr(choice.delta, "content", None)
+                )
+                if fragment:
+                    answer_parts.append(fragment)
+
+        except Exception:
+            # Let the API exception reach the caller with its status and response body.
+            raise
+
+        content = "".join(answer_parts).strip()
+        if not content:
+            completion_tokens = _usage_value(usage, "completion_tokens")
+            details_obj = _usage_value(usage, "completion_tokens_details")
+            reasoning_tokens = _usage_value(details_obj, "reasoning_tokens")
+            usage_cost = _usage_value(usage, "cost")
+
+            details = [
+                "the selected free vision model returned no visible text.",
+                f"served_model={served_model}",
+                f"provider={served_provider}",
+                f"finish_reason={finish_reason}",
+                f"request_id={request_id}",
+            ]
+            if completion_tokens is not None:
+                details.append(f"completion_tokens={completion_tokens}")
+            if reasoning_tokens is not None:
+                details.append(f"reasoning_tokens={reasoning_tokens}")
+            if usage_cost is not None:
+                details.append(f"reported_cost={usage_cost}")
+
+            if finish_reason == "length":
+                details.append(
+                    "the model may have spent its output budget on reasoning; "
+                    "the next step is to try a different free vision model."
+                )
+            else:
+                details.append(
+                    "the provider ended the response without a text payload; "
+                    "the model/provider identifiers above will help diagnose it."
+                )
+
+            raise RuntimeError(" ".join(details))
+
+        # Some providers wrap JSON in markdown despite response_format.
+        if content.startswith("```"):
+            content = content.strip("`")
+            if content[:4].casefold() == "json":
+                content = content[4:].strip()
 
         try:
             data = json.loads(content)
         except json.JSONDecodeError as error:
             raise RuntimeError(
-                f"the vision model returned invalid JSON: {content[:500]}"
+                "the vision model returned invalid JSON. "
+                f"served_model={served_model}; provider={served_provider}; "
+                f"finish_reason={finish_reason}; response={content[:500]!r}"
             ) from error
+
+        if not isinstance(data, dict):
+            raise RuntimeError(
+                "the vision model returned JSON that was not an object. "
+                f"served_model={served_model}; provider={served_provider}"
+            )
 
         raw_messages = data.get("target_chat_messages", [])
         target_messages: list[TargetChatMessage] = []
