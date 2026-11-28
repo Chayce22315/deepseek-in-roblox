@@ -28,13 +28,20 @@ class WindowInfo:
 
 
 class WindowsWindowManager:
-    """Find and optionally foreground the normal Roblox desktop window."""
+    """Find and optionally foreground the real Roblox Player process window."""
+
+    _ALLOWED_PROCESS_NAMES = {
+        "robloxplayerbeta.exe",
+        "roblox.exe",
+    }
 
     def __init__(self) -> None:
         if os.name != "nt":
             raise RobloxWindowError("the desktop controller currently supports windows only")
 
         self._user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
         self._user32.GetForegroundWindow.restype = wintypes.HWND
         self._user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
         self._user32.GetWindowTextLengthW.restype = ctypes.c_int
@@ -62,6 +69,27 @@ class WindowsWindowManager:
         self._user32.ShowWindow.restype = wintypes.BOOL
         self._user32.SetForegroundWindow.argtypes = [wintypes.HWND]
         self._user32.SetForegroundWindow.restype = wintypes.BOOL
+        self._user32.GetWindowThreadProcessId.argtypes = [
+            wintypes.HWND,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        self._user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+
+        self._kernel32.OpenProcess.argtypes = [
+            wintypes.DWORD,
+            wintypes.BOOL,
+            wintypes.DWORD,
+        ]
+        self._kernel32.OpenProcess.restype = wintypes.HANDLE
+        self._kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        self._kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        self._kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        self._kernel32.CloseHandle.restype = wintypes.BOOL
 
         self._enum_proc_type = ctypes.WINFUNCTYPE(
             wintypes.BOOL, wintypes.HWND, wintypes.LPARAM
@@ -81,6 +109,35 @@ class WindowsWindowManager:
         self._user32.GetWindowTextW(hwnd, buffer, len(buffer))
         return buffer.value.strip()
 
+    def _process_name(self, handle: int) -> str:
+        """Return the executable name owning a window, or an empty string."""
+        pid = wintypes.DWORD()
+        self._user32.GetWindowThreadProcessId(
+            wintypes.HWND(handle),
+            ctypes.byref(pid),
+        )
+        if not pid.value:
+            return ""
+
+        process = self._kernel32.OpenProcess(0x1000, False, pid.value)
+        if not process:
+            return ""
+
+        try:
+            buffer = ctypes.create_unicode_buffer(1024)
+            size = wintypes.DWORD(len(buffer))
+            success = self._kernel32.QueryFullProcessImageNameW(
+                process,
+                0,
+                buffer,
+                ctypes.byref(size),
+            )
+            if not success:
+                return ""
+            return os.path.basename(buffer.value).casefold()
+        finally:
+            self._kernel32.CloseHandle(process)
+
     def _client_bounds(self, handle: int) -> tuple[int, int, int, int] | None:
         hwnd = wintypes.HWND(handle)
         rect = wintypes.RECT()
@@ -99,18 +156,24 @@ class WindowsWindowManager:
         return origin.x, origin.y, width, height
 
     def find_roblox_windows(self) -> list[WindowInfo]:
-        """Return visible, non-minimized top-level windows titled Roblox."""
+        """Return visible windows owned by Roblox Player, excluding Studio/browser tabs."""
         found: list[WindowInfo] = []
 
         def visit(hwnd: int, _lparam: int) -> bool:
             handle = int(hwnd)
-            if not self._user32.IsWindowVisible(wintypes.HWND(handle)):
+            native_handle = wintypes.HWND(handle)
+
+            if not self._user32.IsWindowVisible(native_handle):
                 return True
-            if self._user32.IsIconic(wintypes.HWND(handle)):
+            if self._user32.IsIconic(native_handle):
                 return True
 
             title = self._title(handle)
-            if "roblox" not in title.casefold():
+            if "roblox" not in title.casefold() or "studio" in title.casefold():
+                return True
+
+            process_name = self._process_name(handle)
+            if process_name not in self._ALLOWED_PROCESS_NAMES:
                 return True
 
             bounds = self._client_bounds(handle)
@@ -135,32 +198,36 @@ class WindowsWindowManager:
         return sorted(found, key=lambda window: window.area, reverse=True)
 
     def find_roblox_window(self) -> WindowInfo:
-        """Find the largest visible Roblox window."""
+        """Find the largest visible Roblox Player window."""
         windows = self.find_roblox_windows()
         if not windows:
             raise RobloxWindowError(
-                "no visible Roblox window found. open the Roblox desktop client first."
+                "no visible Roblox Player window found. open the Roblox desktop game client first."
             )
         return windows[0]
 
-    def foreground_window_title(self) -> str:
+    def foreground_window_handle(self) -> int:
         handle = self._user32.GetForegroundWindow()
+        return int(handle) if handle else 0
+
+    def foreground_window_title(self) -> str:
+        handle = self.foreground_window_handle()
         if not handle:
             return ""
-        return self._title(int(handle))
+        return self._title(handle)
 
     def require_roblox_focused(self) -> WindowInfo:
-        """Return the Roblox window only when it currently owns foreground focus."""
-        active_title = self.foreground_window_title()
-        if "roblox" not in active_title.casefold():
+        """Return the Roblox window only when that exact window owns focus."""
+        window = self.find_roblox_window()
+        if self.foreground_window_handle() != window.handle:
             raise RobloxWindowError(
-                "Roblox is not the focused window. click the Roblox game window "
-                "and retry; input is intentionally not sent to other apps."
+                "Roblox Player is not the focused window. click the game window "
+                "and retry; input is never sent to a browser or another app."
             )
-        return self.find_roblox_window()
+        return window
 
     def focus_roblox(self) -> WindowInfo:
-        """Bring the visible Roblox window to the foreground, then verify focus."""
+        """Bring the visible Roblox Player window to the foreground, then verify it."""
         window = self.find_roblox_window()
         hwnd = wintypes.HWND(window.handle)
 
@@ -169,10 +236,9 @@ class WindowsWindowManager:
         self._user32.SetForegroundWindow(hwnd)
         time.sleep(0.2)
 
-        active_title = self.foreground_window_title()
-        if "roblox" not in active_title.casefold():
+        if self.foreground_window_handle() != window.handle:
             raise RobloxWindowError(
-                "windows did not allow the Roblox window to take focus. "
-                "click Roblox manually and retry."
+                "windows did not allow Roblox Player to take focus. "
+                "click the game window manually and retry."
             )
         return self.find_roblox_window()
