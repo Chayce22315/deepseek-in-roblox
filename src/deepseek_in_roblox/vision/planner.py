@@ -230,7 +230,8 @@ class GamePlanner:
             max_tokens=1200,
             extra_body={
                 "reasoning": {
-                    "effort": "low",
+                    # Cap hidden reasoning so the model has room for its JSON action.
+                    "max_tokens": 256,
                     "exclude": True,
                 }
             },

@@ -150,7 +150,9 @@ class VisionObserver:
                 # lightweight reasoning and keep it out of the visible response.
                 extra_body={
                     "reasoning": {
-                        "effort": "low",
+                        # Nemotron Super VL can spend its entire output budget
+                        # on hidden reasoning. Cap it so visible JSON can follow.
+                        "max_tokens": 256,
                         "exclude": True,
                     }
                 },
