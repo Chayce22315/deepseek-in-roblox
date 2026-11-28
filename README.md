@@ -25,11 +25,69 @@ phase 2 adds a local-only web chat panel and websocket connection to the python 
 
 3. open [http://127.0.0.1:8765](http://127.0.0.1:8765) in a browser on the same pc.
 
-4. send a message. responses stream into the panel. use **copy reply** to copy an answer, then manually send it through Roblox's normal chat if that chat is available to the accounts.
+the server binds only to `127.0.0.1`; it is not exposed to your lan or the public internet. the api key stays in the python process and is never sent to the browser.
 
-the server binds only to `127.0.0.1`; it is not exposed to your lan or the public internet. the api key stays in the python process and is never sent to the browser. the websocket rejects browser origins other than localhost.
+## phase 3: desktop controls and vision groundwork
 
-**roblox integration boundary:** this companion does not read, scrape, or automate the Roblox client's chat, does not inject code into the client, and does not send messages into an experience. because this experiment is running inside someone else's experience, we cannot install our own experience scripts there. use Roblox's normal chat controls and respect its filtering, privacy settings, and age-based permissions.
+the controller uses ordinary windows keyboard and mouse input against the visible Roblox desktop client. it does not inspect or modify Roblox process memory, inject code, or access private game state.
+
+### controls
+
+| action | input |
+| --- | --- |
+| forward / backward / left / right | `w` / `s` / `a` / `d` |
+| jump | `space` |
+| open chat | `/` |
+| send chat message | type text, then `enter` |
+| interact | `e` |
+| equip item | `1`, `2`, or `3` only |
+| zoom toward first person | scroll wheel up |
+| rotate camera | hold right mouse while moving the cursor |
+
+### controller smoke tests
+
+first, make sure the Roblox desktop client is open.
+
+find the window without sending any input:
+
+```powershell
+uv run deepseek-roblox-control status
+```
+
+try a short movement:
+
+```powershell
+uv run deepseek-roblox-control move forward 0.4
+```
+
+other bounded tests:
+
+```powershell
+uv run deepseek-roblox-control jump
+uv run deepseek-roblox-control interact
+uv run deepseek-roblox-control equip 1
+uv run deepseek-roblox-control zoom 24
+uv run deepseek-roblox-control look 120 0
+uv run deepseek-roblox-control chat "hello from deepseek"
+```
+
+the action commands bring the Roblox window to the foreground before sending input. movement holds are limited to 1.5 seconds, camera moves to 450 pixels per axis, equipment slots to 1–3, and chat to 180 characters with a two-second cooldown. the controller only sends input to the Roblox window.
+
+to stop any running command, press `ctrl+c`. movement and mouse holds are released in cleanup handlers.
+
+### visual inspection
+
+```powershell
+uv run deepseek-roblox-observe
+```
+
+this focuses Roblox, opens the in-game chat with `/`, captures one screenshot, and sends that image to OpenRouter's `openrouter/free` router for visual analysis. the router selects a free model that supports image understanding. screenshot bytes are handled in memory and are not written to disk.
+
+the observer reports the scene and only extracts visible chat messages whose sender username begins with `myrival` or `iamtimmyinaalt`. unreadable messages are not guessed.
+
+**privacy:** screenshots of the game window are sent to OpenRouter and the model provider selected for that request. use visual inspection only when you are comfortable sharing the visible game screen with that service.
+
+**roblox integration boundary:** this companion does not intercept chat traffic, scrape client memory, inject code into Roblox, or bypass privacy or age-based communication settings. it uses the same visible window, keyboard, mouse, and Roblox chat interface available to the logged-in account. because the test is in someone else's experience, we cannot install our own experience scripts there.
 
 ## requirements
 
@@ -37,7 +95,7 @@ the server binds only to `127.0.0.1`; it is not exposed to your lan or the publi
 - python 3.14+
 - [uv](https://docs.astral.sh/uv/)
 - an openrouter api key
-- availability of free model providers (free capacity and rate limits can change)
+- available free model providers (free capacity and rate limits can change)
 
 ## setup
 
@@ -55,18 +113,16 @@ the server binds only to `127.0.0.1`; it is not exposed to your lan or the publi
    notepad .env
    ```
 
-4. put your openrouter key in `.env`. the default model is `openrouter/free`, OpenRouter's free-model router. it chooses an available free text model for each request, so the underlying model may vary between replies. the character prompt remains the same.
+4. put your openrouter key in `.env`. the default model is `openrouter/free`. it chooses a free text or vision model for each request based on the input features, so the underlying model may vary between replies.
 
-## terminal commands
+## commands
 
-- `uv run deepseek-in-roblox` starts the original terminal chat.
-- `uv run deepseek-roblox-bridge` starts the local companion web app.
-- `/reset` starts a fresh terminal conversation.
-- `/help` shows terminal commands.
-- `/exit` closes the terminal app.
-- `ctrl+c` stops either app.
+- `uv run deepseek-in-roblox` starts terminal chat.
+- `uv run deepseek-roblox-bridge` starts the local companion chat page.
+- `uv run deepseek-roblox-control status` checks for the Roblox window.
+- `uv run deepseek-roblox-observe` captures and inspects one game screenshot.
 
-conversation history lives in memory while the server is running and clears when it stops.
+conversation history currently lives in memory and is cleared when the process closes.
 
 ## configuration
 
@@ -77,13 +133,13 @@ conversation history lives in memory while the server is running and clears when
 | `OPENROUTER_BASE_URL` | api base url; defaults to `https://openrouter.ai/api/v1` |
 | `SYSTEM_PROMPT_PATH` | prompt file; defaults to `prompts/system.txt` |
 
-`openrouter/free` is a zero-priced router, but free capacity is rate-limited and can vary. this project does not intentionally fall back to a paid model.
+`openrouter/free` is a zero-priced router, but free capacity and rate limits can vary. this project does not intentionally fall back to a paid model.
 
 never commit `.env`, api keys, passwords, or account tokens. `.env` is ignored by git; `.env.example` contains placeholders only.
 
 ## project status
 
 - [x] phase 1: openrouter terminal chat
-- [x] phase 2: local websocket bridge and companion chat panel
-- [ ] phase 3: evaluate supported roblox-side integration options
-- [ ] phase 4: game awareness and avatar control within permitted interfaces
+- [x] phase 2: local websocket companion chat
+- [x] phase 3 groundwork: bounded desktop input and screenshot vision
+- [ ] phase 4: connect the model to the controller tools for autonomous gameplay
