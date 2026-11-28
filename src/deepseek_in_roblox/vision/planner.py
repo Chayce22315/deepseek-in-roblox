@@ -127,6 +127,38 @@ def _as_int(value: Any, default: int = 0) -> int:
         return default
 
 
+def _decode_json_object(content: str) -> dict[str, Any]:
+    """Parse a JSON object, tolerating harmless prose around a complete object."""
+    value = content.strip()
+    if value.startswith("```"):
+        value = value.strip("`")
+        if value[:4].casefold() == "json":
+            value = value[4:].strip()
+
+    try:
+        data = json.loads(value)
+    except json.JSONDecodeError:
+        decoder = json.JSONDecoder()
+        data = None
+        for index, character in enumerate(value):
+            if character != "{":
+                continue
+            try:
+                candidate, _ = decoder.raw_decode(value[index:])
+            except json.JSONDecodeError:
+                continue
+            if isinstance(candidate, dict):
+                data = candidate
+                break
+
+        if data is None:
+            raise
+
+    if not isinstance(data, dict):
+        raise RuntimeError("game planner response must be a JSON object")
+    return data
+
+
 def _parse_action(raw: Any) -> PlannedAction:
     if not isinstance(raw, dict):
         return PlannedAction(kind="wait", seconds=1.5)
@@ -211,61 +243,97 @@ class GamePlanner:
             "using the required JSON format."
         )
 
-        response = self._client.chat.completions.create(
-            model=self._model,
-            messages=[
-                {"role": "system", "content": self._system},
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": user_text},
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": image_url},
-                        },
-                    ],
-                },
-            ],
-            temperature=0.2,
-            max_tokens=1200,
-            extra_body={
-                "reasoning": {
-                    # Cap hidden reasoning so the model has room for its JSON action.
-                    "max_tokens": 256,
-                    "exclude": True,
-                }
+        messages = [
+            {"role": "system", "content": self._system},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": user_text},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": image_url},
+                    },
+                ],
             },
-            response_format={"type": "json_object"},
-        )
+        ]
 
-        if not response.choices:
-            raise RuntimeError("OpenRouter returned no gameplay decision.")
+        response = None
+        data: dict[str, Any] | None = None
+        last_content = ""
+        last_error: Exception | None = None
 
-        choice = response.choices[0]
-        content = _content_text(choice.message.content).strip()
-        if not content:
+        # Some free providers ignore JSON mode or add long prose. Give the
+        # router one clean retry before skipping this decision safely.
+        for attempt in range(2):
+            if attempt == 0:
+                request_messages = messages
+            else:
+                print(
+                    "game planner returned malformed output; "
+                    "retrying once with stricter JSON instructions..."
+                )
+                request_messages = [
+                    *messages,
+                    {"role": "assistant", "content": last_content},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your previous answer was not valid JSON. Return only "
+                            "one compact JSON object matching the required schema. "
+                            "Do not include analysis, explanations, repeated text, "
+                            "or markdown. Keep scene_summary to one short sentence "
+                            "and choose exactly one safe action."
+                        ),
+                    },
+                ]
+
+            response = self._client.chat.completions.create(
+                model=self._model,
+                messages=request_messages,
+                temperature=0.2 if attempt == 0 else 0.0,
+                max_tokens=1200,
+                extra_body={
+                    "reasoning": {
+                        # Cap hidden reasoning so the model has room for its JSON action.
+                        "max_tokens": 256,
+                        "exclude": True,
+                    }
+                },
+                response_format={"type": "json_object"},
+            )
+
+            if not response.choices:
+                last_error = RuntimeError(
+                    "OpenRouter returned no gameplay decision."
+                )
+                continue
+
+            choice = response.choices[0]
+            last_content = _content_text(choice.message.content).strip()
+            if not last_content:
+                last_error = RuntimeError(
+                    "the selected free model returned no visible gameplay decision; "
+                    f"model={getattr(response, 'model', self._model)}; "
+                    f"provider={getattr(response, 'provider', 'not reported')}; "
+                    f"finish_reason={choice.finish_reason}"
+                )
+                continue
+
+            try:
+                data = _decode_json_object(last_content)
+                break
+            except (json.JSONDecodeError, RuntimeError) as error:
+                last_error = error
+                data = None
+
+        if data is None:
             model = getattr(response, "model", self._model)
             provider = getattr(response, "provider", "not reported")
             raise RuntimeError(
-                "the selected free model returned no visible gameplay decision; "
+                "game planner could not get valid JSON after one retry; "
                 f"model={model}; provider={provider}; "
-                f"finish_reason={choice.finish_reason}"
-            )
-
-        if content.startswith("```"):
-            content = content.strip("`")
-            if content[:4].casefold() == "json":
-                content = content[4:].strip()
-
-        try:
-            data = json.loads(content)
-        except json.JSONDecodeError as error:
-            raise RuntimeError(
-                f"game planner returned invalid JSON: {content[:500]!r}"
-            ) from error
-
-        if not isinstance(data, dict):
-            raise RuntimeError("game planner response must be a JSON object")
+                f"last_error={last_error}; response={last_content[:350]!r}"
+            ) from last_error
 
         visible_chat: list[TargetChatMessage] = []
         raw_chat = data.get("visible_chat", [])
